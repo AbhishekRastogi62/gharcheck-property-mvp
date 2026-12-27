@@ -1,0 +1,17 @@
+{
+  "name": "ghar-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --workspace @ghar-check/api run dev",
+    "dev:web": "npm --workspace @ghar-check/web run dev",
+    "build": "npm --workspace @ghar-check/api run typecheck && npm --workspace @ghar-check/web run build",
+    "test": "npm --workspace @ghar-check/api run test",
+    "db:seed": "npm --workspace @ghar-check/api run db:seed"
+  },
+  "engines": { "node": ">=20.19.0" },
+  "devDependencies": { "concurrently": "^9.2.1" }
+}
