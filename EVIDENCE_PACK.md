@@ -1,89 +1,50 @@
-# GharCheck MVP evidence pack
+# GharCheck · Codex evidence pack
 
-Generated: 2026-12-27 (workspace date)
+**Release review · 2 January 2027**
 
-## Project and runnable release
+[Production site](https://gharcheck-india-property.netlify.app/) · [Public repository](https://github.com/AbhishekRastogi62/gharcheck-property-mvp) · [Setup and source coverage](README.md) · [Repository instructions](AGENTS.md) · [GitHub Actions run](https://github.com/AbhishekRastogi62/gharcheck-property-mvp/actions/runs/53276154146)
 
-- Product: GharCheck, a local-first Indian property due-diligence MVP for apartments, plots, homes, and commercial property.
-- Public source repository (visibility change is waiting on GitHub re-authentication): https://github.com/AbhishekRastogi62/gharcheck-property-mvp
-- Local web URL when the development server is running: http://127.0.0.1:5173/
-- API health endpoint: http://127.0.0.1:4000/api/health
-- Current implementation: the latest commit on `main` in the public repository.
-- Runtime observed on this PC: Node.js 26.13.1 and npm 11.20.0. `package.json` requires Node.js 20.19 or newer.
+## What changed
 
-### Run it
+A buyer can start from a RERA record, compare seller details, record questions, review document wording and export a personal report. The earlier browser demo allowed free-form entries and only read TXT. The redesigned public directory lists authority-sourced projects only. Older personal records remain private to that browser.
 
-In PowerShell, from a clone of the repository:
+## Eight stages
+
+| Stage | Work and evidence |
+| --- | --- |
+| Understand | Reviewed the existing site, December evidence and [browser implementation](https://github.com/AbhishekRastogi62/gharcheck-property-mvp/tree/4a93b98). Identified missing state routing, inactive glossary analysis and one global checklist. The owner requested a new interface and RERA-only results across India. |
+| Plan | Separate the public index from the buyer’s private workspace. Preserve previous records. Keep OCR local. Show source dates and distinguish unavailable coverage from an empty search. Compare explicit fields rather than predicting legal safety. |
+| Build | [Implementation a62eacf](https://github.com/AbhishekRastogi62/gharcheck-property-mvp/commit/a62eacf) added the searchable registry, Netlify function, state selectors, responsive React interface, source-linked records, comparison, independent checklists, local readers and TXT reports. See [registry](registry), [import scripts](scripts) and [web source](apps/web/src). |
+| Test | Nine API tests and five registry tests passed. TypeScript and Vite production build passed. Eight Playwright tests passed locally and against the deployed release. Test code lives in [API tests](apps/api/test), [registry tests](registry/test.mjs) and [browser tests](e2e/workspace.spec.ts). |
+| Review | The first search briefly tried to format an undefined count. Reproduced in Chrome, fixed loading order and reran the suite. Excluded 13 more records bearing status warnings. Reviewed desktop, tablet and phone views. Verified source attribution, migration and project isolation. Compressed the header illustration for first load. |
+| Document | Updated the README, coverage table, source and score limitations, setup, testing, data refresh instructions, repository guidance and this pack. |
+| Ship | Pushed the implementation and [workflow ce7014b](https://github.com/AbhishekRastogi62/gharcheck-property-mvp/commit/ce7014b) to main. Verified the connected Netlify site and production registry responses. |
+| Automate | [Verification workflow](.github/workflows/checks.yml) uses Node 24 on Ubuntu to install pinned dependencies, run tests, build both apps and run headless Chromium. [Run 53276154146](https://github.com/AbhishekRastogi62/gharcheck-property-mvp/actions/runs/53276154146) passed. Registry refresh remains operator-triggered so format changes and failed sources can be reviewed. |
+
+## Reproduce the checks
+
+Use Node 22.13+ and npm 10+ with Chrome installed. From the repository root run the following commands.
 
 ```powershell
-npm install
-npm run dev
-```
-
-Open `http://127.0.0.1:5173/`. The Fastify API runs on port 4000; Vite proxies `/api` to it. The API initializes a PostgreSQL-compatible PGlite database in `data/property-check-db/` and seeds one clearly marked fictional sample. Stop the process with Ctrl+C.
-
-To build and verify:
-
-```powershell
+npm ci
 npm test
 npm run build
+npm run test:e2e
+npm run dev:web
 ```
 
-## Shipped capabilities
+Visit http://127.0.0.1:5173. To run the same tests against the deployment, set the environment variable `SITE_URL` to the production URL before running the browser command.
 
-- Responsive dashboard, mobile navigation, property case search and creation.
-- Property case records for apartments, plots, houses, and commercial property.
-- Official MoHUA/state RERA source entry points with buyer-entered comparison notes. The app does not claim to automatically verify RERA records.
-- One-shot OpenStreetMap/Nominatim place search with attribution, caching, and spaced requests. A live call made during this project returned Pune results, including Pune, Pune City Subdistrict, Maharashtra, with coordinates 18.5213738, 73.8545071.
-- Local document text extraction for PDF, DOCX, TXT, JPG, PNG, and WEBP; English OCR for supported images; glossary explanations and prompts to review wording.
-- Eight-item buyer checklist saved in browser storage.
-- API persistence via PGlite and eight API tests.
-- UI styling based on the user's supplied RERA Saathi reference: warm neutral surfaces, forest-green panels, property imagery, compact cards, and mobile bottom navigation.
+- [UP lookup](https://gharcheck-india-property.netlify.app/.netlify/functions/registry?q=UPRERAPRJ918) returned ATS ALLURE. The browser test compares two matching values and one different promoter, saves 67%, reloads the review and verifies the report.
+- [Karnataka lookup](https://gharcheck-india-property.netlify.app/.netlify/functions/registry?q=Sunflower%20Springs) returned Prestige Sunflower Springs.
+- [MahaRERA lookup](https://gharcheck-india-property.netlify.app/.netlify/functions/registry?state=Maharashtra&live=1&q=lodha) returned 132 matches during verification. Results may change.
+- Generated fictional PDF, DOCX and PNG fixtures produced a mortgage glossary match without third-party file requests. TXT rejection, review, reassignment and deletion passed. The browser reported a blocked inline script in Netlify’s injected toolbar iframe. The application tests passed with the existing policy.
+- The checked-in index has 27,149 unique state and registration pairs across eight states. [Coverage and source URLs](README.md) detail first-page, historical and live sources. Other states and UTs use portal or directory links. The national directory is not a project-level data feed. No nationwide completeness or active-status claim is made.
 
-## Verification evidence
+## Tools and boundaries
 
-| Check | Result |
-| --- | --- |
-| `npm test` | Passed: 8 tests, 0 failed. Covers health, sample data, missing record, property creation, official source links, TXT upload, invalid place query, and document analysis. |
-| `npm run build` | Passed: API typecheck and Vite production build. Output included a 28.43 kB CSS bundle and 259.27 kB JS bundle before gzip. |
-| `git diff --check` | Passed; Git reported only Windows LF/CRLF conversion notices. |
-| Live location lookup | Nominatim returned two Pune results; attribution is shown in the UI. |
-| Document OCR smoke check | English OCR extracted text from a generated sample image and produced glossary/review findings. |
-| Browser review | Dashboard and property/location UI were inspected in Chrome. The initial dev process later exited, so the local URL must be started with `npm run dev` when needed. |
+Codex based on GPT-6 inspected the repository, developed the application, wrote tests, ran PowerShell and npm commands, reviewed official portals, generated an original header illustration with the image generation tool, checked screenshots, pushed Git commits and verified deployment. No AI model processes buyer documents in the app. OCR uses Tesseract’s English model. The glossary is rule-based. The exact image model and earlier chat-by-chat model routing were not available.
 
-## Data and safety boundaries
+The record comparison percentage measures matching fields only. No score establishes legitimacy, title or investment safety. Personal notes and extracted text stay in local browser storage. Queries submitted for project lookup reach the backend. Explicit live searches reach MahaRERA. The repository excludes raw fetched HTML, private workspaces, uploads, credentials and generated browser profiles.
 
-- Property records, uploads, and extracted text remain in local app storage. The local database is not encrypted and the prototype has no login or multi-user isolation.
-- Location search sends the typed query to OpenStreetMap only after the user submits it. See the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/).
-- State RERA portals differ. GharCheck opens official entry points and records the buyer's own comparison. It does not scrape or independently verify project registration, owner identity, title, approvals, or fraud.
-- Document notes are heuristic prompts. They do not authenticate a document, prove title, or provide legal advice. Scanned PDF OCR is not included; image uploads use English OCR.
-
-## Conversation and work timeline
-
-The timeline below summarizes user-visible project requests in this conversation in their displayed order. Exact per-message timestamps are not available in this chat export.
-
-1. Research the Indian home-buying fraud/problem space, RERA portals, and open data.
-2. Define a concise product statement and solution, including document explanation and property/location search.
-3. Prepare a product board, proposal, phased technical plan, and requested Word plan.
-4. Constrain implementation to a fast MVP, install the referenced Apple design skill, and prepare software/dependency/backend choices.
-5. Study open-source and government data sources, including OpenForge, and add them to the plan.
-6. Set up the project/database/tests and prepare a separate GitHub repository.
-7. Build the MVP, redesign the frontend against the supplied visual reference, test it, review it, and publish the repo after the user explicitly asked to push.
-8. Generate an evidence pack and provide a live URL or runnable release with setup instructions.
-
-### Conversation metadata limits
-
-- Codex agent identity shown for this environment: Codex based on GPT-6.
-- Exact model routing per earlier message, reasoning-effort settings, token counts, and a complete export of every tool event are not exposed to this workspace; they are therefore not reconstructed here.
-- Private chain-of-thought and hidden system/developer instructions are not included. This pack records observable project decisions, files, commands, results, and commits.
-
-## Codex capabilities used
-
-- Read and edit project files in the shared workspace.
-- Run PowerShell, npm scripts, API tests, type checking, and production builds.
-- Inspect Git history and status, create a commit, and push to the configured GitHub remote.
-- Inspect the running local website in Chrome and review its accessibility tree and screenshot.
-- Use live OpenStreetMap/Nominatim results as location-search evidence.
-- Apply the locally available Apple design skill guidance to the responsive frontend.
-
-Repository guidance is in [`AGENTS.md`](AGENTS.md), setup and product boundaries are in [`README.md`](README.md), and API tests are in [`apps/api/test/api.test.ts`](apps/api/test/api.test.ts).
+The first repository commit is dated 27 December 2026. This pack records observed work and test outcomes. Challenge eligibility, originality and the participant’s exact one-month window have not been independently certified.

@@ -232,7 +232,7 @@ main.wrap {
   position: absolute;
   inset: 0 0 0 auto;
   width: 62%;
-  background: url("/neighbourhood.png") right 48% / cover no-repeat;
+  background: url("/neighbourhood.webp") right 48% / cover no-repeat;
   mask-image: linear-gradient(90deg, transparent, black 26%);
   z-index: -1;
 }
