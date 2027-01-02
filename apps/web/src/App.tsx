@@ -196,10 +196,34 @@ function Desk({ data, setData }: { data: Workspace; setData: (w: Workspace) => v
       (p) => p.listing && p.state === listing.state && p.reraNumber === listing.reraNumber,
     );
     if (existing) {
+      if (
+        !saveProperty({
+          ...existing,
+          listing,
+          projectName: listing.projectName,
+          builderName: listing.builderName,
+          city: listing.city,
+          propertyType: listing.propertyType,
+        })
+      )
+        return;
       location.hash = "review/" + existing.id;
       return;
     }
-    const p = { ...newCase({ ...listing, address: "", surveyNumber: "" }), listing };
+    const { projectName, city, state, reraNumber, propertyType, builderName } = listing;
+    const p = {
+      ...newCase({
+        projectName,
+        city,
+        state,
+        reraNumber,
+        propertyType,
+        builderName,
+        address: "",
+        surveyNumber: "",
+      }),
+      listing,
+    };
     if (commit({ ...data, active: p.id, properties: [p, ...properties] }, "Saved to shortlist"))
       location.hash = "review/" + p.id;
   }
@@ -502,9 +526,9 @@ function Desk({ data, setData }: { data: Workspace; setData: (w: Workspace) => v
                 report from a property to keep your findings.
               </p>
               <p>
-                Project queries go to the GharCheck backend. Live Maharashtra searches send your query to
-                MahaRERA. Optional locality searches in legacy records go to OpenStreetMap. Authority links
-                open external sites.
+                Project queries go to the GharCheck backend as you type. Live Maharashtra searches send your
+                query to MahaRERA. Optional locality searches in legacy records go to OpenStreetMap.
+                Authority links open external sites.
               </p>
               {samples.length > 0 && (
                 <button className="secondary" onClick={() => remove(samples.map((p) => p.id))}>

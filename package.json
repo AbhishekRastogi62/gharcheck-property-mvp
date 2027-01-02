@@ -15,7 +15,7 @@
     "test": "npm --workspace @ghar-check/api run test && node --test registry/test.mjs",
     "db:seed": "npm --workspace @ghar-check/api run db:seed",
     "test:e2e": "playwright test",
-    "registry:refresh": "node scripts/refresh.mjs && node scripts/up.mjs --refresh && node scripts/index.mjs"
+    "registry:refresh": "node scripts/refresh.mjs && node scripts/up.mjs --refresh && node scripts/index.mjs && node scripts/evidence.mjs"
   },
   "engines": {
     "node": ">=22.13.0"

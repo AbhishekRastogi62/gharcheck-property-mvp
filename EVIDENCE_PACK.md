@@ -41,10 +41,16 @@ Visit http://127.0.0.1:5173. To run the same tests against the deployment, set t
 - Generated fictional PDF, DOCX and PNG fixtures produced a mortgage glossary match without third-party file requests. TXT rejection, review, reassignment and deletion passed. The browser reported a blocked inline script in Netlify’s injected toolbar iframe. The application tests passed with the existing policy.
 - The checked-in index has 27,149 unique state and registration pairs across eight states. [Coverage and source URLs](README.md) detail first-page, historical and live sources. Other states and UTs use portal or directory links. The national directory is not a project-level data feed. No nationwide completeness or active-status claim is made.
 
+## Project profiles and typeahead
+
+The follow-up release adds a profile to every search result. Buyers can open it directly from suggestions. A separate coverage score measures which fields are available. It never evaluates the likelihood of fraud. See [score definitions and limitations](README.md) and [source mappings](scripts/reports.mjs). The score test iterates all 27,149 records. Matches on secondary tables supplied additional evidence for 20,009 records. Other cases show unknowns. UP completion page two returned maintenance. Karnataka name-only complaint candidates are labelled and excluded from the score.
+
+The expanded local suite comprises nine API tests, seven registry tests and ten browser tests, including mobile typeahead, conflicting status reports and the distinction between possible and confirmed matches.
+
 ## Tools and boundaries
 
 Codex based on GPT-6 inspected the repository, developed the application, wrote tests, ran PowerShell and npm commands, reviewed official portals, generated an original header illustration with the image generation tool, checked screenshots, pushed Git commits and verified deployment. No AI model processes buyer documents in the app. OCR uses Tesseract’s English model. The glossary is rule-based. The exact image model and earlier chat-by-chat model routing were not available.
 
-The record comparison percentage measures matching fields only. No score establishes legitimacy, title or investment safety. Personal notes and extracted text stay in local browser storage. Queries submitted for project lookup reach the backend. Explicit live searches reach MahaRERA. The repository excludes raw fetched HTML, private workspaces, uploads, credentials and generated browser profiles.
+The record comparison percentage measures matching fields only. No score establishes legitimacy, title or investment safety. Personal notes and extracted text stay in local browser storage. Typed queries reach the backend. Selecting Maharashtra also sends typed terms to MahaRERA. The repository excludes raw fetched HTML, private workspaces, uploads, credentials and generated browser profiles.
 
 The first repository commit is dated 27 December 2026. This pack records observed work and test outcomes. Challenge eligibility, originality and the participant’s exact one-month window have not been independently certified.

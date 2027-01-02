@@ -57,3 +57,25 @@ test("a portal failure never becomes a positive live result", async (t) => {
   assert.equal(result.unavailable, true);
   assert.equal(result.matches, 0);
 });
+import { profile } from "./profile.mjs";
+test("every result receives a bounded coverage score, including unknown history", () => {
+  for (const { rows, state } of groups)
+    for (const [reraNumber, , builderName] of rows) {
+      const p = profile({ state, reraNumber, builderName });
+      assert.equal(p.score, 20 * p.covered.length);
+      assert.ok(p.score >= 20 && p.score <= 100);
+      assert.ok(p.events.every((e) => e.url.startsWith("https://") && e.date && e.label));
+    }
+  const unknown = profile({ state: "Unknown", reraNumber: "no record" });
+  assert.equal(unknown.siblings, null);
+  assert.deepEqual(unknown.events, []);
+});
+test("completion, adverse flags and complaints remain distinct", () => {
+  const p = profile({ state: "Chhattisgarh", reraNumber: "PCGRERA190922001519" });
+  assert.match(p.flags[0], /Conflicting/);
+  const order = profile({ state: "Chhattisgarh", reraNumber: "PCGRERA240218000002" });
+  assert.ok(order.events.some((e) => e.code === "orders" && e.count > 0 && e.day));
+  const possible = profile({ state: "Karnataka", reraNumber: "PRM/KA/RERA/1251/310/PR/180518/001726" });
+  assert.ok(possible.events.some((e) => e.code === "possible"));
+  assert.ok(!possible.covered.includes("Complaint record"));
+});

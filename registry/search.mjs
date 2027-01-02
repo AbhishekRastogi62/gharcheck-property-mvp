@@ -1,3 +1,4 @@
+import { profile } from "./profile.mjs";
 import groups from "./projects.json" with { type: "json" };
 import { parseMaha } from "./parse.mjs";
 
@@ -11,7 +12,17 @@ function record(
   [reraNumber, projectName, builderName = "", city = "", propertyType = "RERA project"],
   { url, date, state },
 ) {
-  return { state, reraNumber, projectName, builderName, city, propertyType, source: url, asOf: date };
+  return {
+    profile: profile({ state, reraNumber, builderName }),
+    state,
+    reraNumber,
+    projectName,
+    builderName,
+    city,
+    propertyType,
+    source: url,
+    asOf: date,
+  };
 }
 const index = [];
 const highlights = [];

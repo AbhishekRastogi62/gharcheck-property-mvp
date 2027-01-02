@@ -1,0 +1,15 @@
+export const reports = {
+  kadefault: "https://rera.karnataka.gov.in/viewDefaultProjects",
+  kacomplete: "https://rera.karnataka.gov.in/viewAllCompletedProjects",
+  karenew: "https://rera.karnataka.gov.in/viewRenewalProjects",
+  kacompfull: "https://rera.karnataka.gov.in/viewAllComplaintDetails",
+  cgcomplete: "https://rera.cgstate.gov.in/Approved_project_List_completed.aspx",
+  cgdelay: "https://rera.cgstate.gov.in/Approved_project_List_delay_extended.aspx",
+  cgdelay2: "https://rera.cgstate.gov.in/Approved_project_List_delay_not_extended.aspx",
+  cgorders: "https://rera.cgstate.gov.in/ComplaintDocs_final_order_section_all.aspx",
+  mhdates: "https://www.maharera.maharashtra.gov.in/due-lapse-completion-date",
+  mhnclt: "https://www.maharera.maharashtra.gov.in/nclt-projects",
+  mhcancel: "https://www.maharera.maharashtra.gov.in/list_of_projects_deregistered",
+  mhsuspend: "https://www.maharera.maharashtra.gov.in/list-projects-suspended-abeyance-deregistered",
+  mhcases: "https://www.maharera.maharashtra.gov.in/project-complaint-report",
+};

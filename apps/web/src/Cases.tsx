@@ -1,3 +1,4 @@
+import { ProjectRecord } from "./ProjectRecord";
 import { useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -306,6 +307,7 @@ export function CasePage({
       </div>
       <div className="columns">
         <section className="panel">
+          {p.listing && <ProjectRecord listing={p.listing} />}
           {p.listing && (
             <SellerMatch
               listing={p.listing}
@@ -373,6 +375,8 @@ export function Compare({ items }: { items: Property[] }) {
   const [right, setRight] = useState(items[1].id);
   const pair = [left, right].map((id) => items.find((p) => p.id === id)!);
   const rows: [string, (p: Property) => string][] = [
+    ["Record coverage", (p) => (p.listing?.profile ? p.listing.profile.score + "/100" : "Unknown")],
+    ["Flags", (p) => p.listing?.profile?.flags.join(" · ") || "Check the authority"],
     ["Type", (p) => p.propertyType],
     ["Location", (p) => [p.address, p.city, p.state].filter(Boolean).join(", ")],
     ["Builder or seller", (p) => p.builderName],

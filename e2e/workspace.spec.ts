@@ -17,7 +17,12 @@ const open = async (page: Page) => {
 async function lookup(page: Page, id: string) {
   await page.getByLabel("Project, promoter or RERA number").fill(id);
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.locator(".hit").filter({ hasText: id }).first().getByRole("button").click();
+  await page
+    .locator(".hit")
+    .filter({ hasText: id })
+    .first()
+    .getByRole("button", { name: /Save & review|Open review/ })
+    .click();
   await expect(page.getByText("Seller details match", { exact: true })).toBeVisible();
 }
 test("search, save, score, review, reload, compare, export and delete", async ({ page }) => {
@@ -183,14 +188,37 @@ for (const format of ["pdf", "docx", "png"]) {
     await source.close();
     await open(page);
     await page.getByRole("navigation").getByText("Documents").click();
-    await page
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "example." + format,
-        mimeType: format === "png" ? "image/png" : "application/" + format,
-        buffer,
-      });
+    await page.locator("input[type=file]").setInputFiles({
+      name: "example." + format,
+      mimeType: format === "png" ? "image/png" : "application/" + format,
+      buffer,
+    });
     await expect(page.getByText("Charge or mortgage", { exact: true })).toBeVisible({ timeout: 30000 });
     expect(outside).toEqual([]);
   });
 }
+test("live search previews coverage and opens evidence without saving", async ({ page }) => {
+  await open(page);
+  const input = page.getByLabel("Project, promoter or RERA number");
+  await input.fill("PCGRERA240218000002");
+  const results = page.getByRole("region", { name: "Live project matches" });
+  await expect(results).toContainText("Coverage", { timeout: 14000 });
+  await expect(results).toContainText("cases with orders");
+  await results.getByRole("button").first().click();
+  await expect(page.locator(".hit .profile").first()).toBeVisible();
+  await expect(page.locator(".hit .profile").first()).toContainText("Latest order");
+  await page.getByRole("navigation").getByText("Shortlist").click();
+  await expect(page.getByText("Start your shortlist")).toBeVisible();
+});
+test("mobile typeahead switches prompts and opens a concern", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 810 });
+  await open(page);
+  const input = page.getByLabel("Project, promoter or RERA number");
+  await input.fill("Sunflower Springs");
+  await input.fill("PCGRERA190922001519");
+  const results = page.getByRole("region", { name: "Live project matches" });
+  await expect(results).toContainText("Conflicting entries", { timeout: 14000 });
+  await results.getByRole("button").first().click();
+  await expect(page.locator(".hit .profile").first()).toContainText("delay list");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});

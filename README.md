@@ -7,11 +7,22 @@ GharCheck lets an Indian homebuyer find an authority-listed project, compare a s
 ## Try it
 
 1. Search for `UPRERAPRJ918` or select Karnataka and search for `Sunflower Springs`.
-2. Choose **Save & review**. Open the linked authority list and confirm the exact phase, registration status and relevant dates.
+2. Type two characters for live suggestions. Choose a suggestion to open **Project details** or choose **Save & review**. Open the linked authority list and confirm the exact phase, registration status and relevant dates.
 3. Enter the seller's project name, registration number and promoter where available. Save the comparison. A score of 67% means two of three strings matched. Each available field has equal weight. Differences in case and extra spaces are ignored. There is no score until all available fields are entered.
 4. Add review notes, link a redacted document, tick the property checklist and download the text report. Save a second record for side-by-side comparison.
 
 The percentage measures agreement between text fields. It cannot establish project legitimacy, valid title, a seller's identity, current approval or investment safety. A missing search result has no legal meaning. Review original records with a qualified local professional.
+
+## Reading a project profile
+
+Search updates after a short pause. Typed terms go to the GharCheck backend. With Maharashtra selected, typed terms also go to the authority. Enter only public project information. The other state searches use the dated index. Open a matching result from search again to update its saved profile.
+
+**Evidence coverage** awards 20 points each for an indexed registration, other records with the same promoter name in the same state, a published project date, a status record and a registration-linked complaint or order count. Coverage can reach 100 even with adverse records. Treat the flags separately. This score never estimates legitimacy or developer quality. Seller agreement is a separate comparison.
+
+- All results include a record profile. At import, 20,009 of 27,149 indexed records had at least one additional status, date, document link or complaint signal. Available sources and dates appear beside the evidence. A name match across projects does not independently establish company identity. Historical and conflicting entries remain visible.
+- [Karnataka completion applications](https://rera.karnataka.gov.in/viewAllCompletedProjects) are distinct from completion certificates. [Karnataka filings](https://rera.karnataka.gov.in/viewAllComplaintDetails) joined on a unique project and promoter name are marked possible and excluded from scoring. [Chhattisgarh final orders](https://rera.cgstate.gov.in/ComplaintDocs_final_order_section_all.aspx) are grouped by registration and distinct complaint number. Latest refers to the newest matched date in the available report. A filing or order does not establish misconduct.
+- [Maharashtra](https://www.maharera.maharashtra.gov.in/project-complaint-report) complaint data and [UP](https://www.up-rera.in/) completion records cover only the first available page. UP returned maintenance on pagination. Haryana registration dates and document links do not establish delivery. Missing sources are unknown. No personal complainant names, raw submissions or case files are included.
+- Run `node scripts/up-completions.mjs` separately for the optional UP completion pages. If the authority is unavailable, inspect the partial results and dates. `node scripts/evidence.mjs` compiles only matching fields from cached public tables. See `scripts/reports.mjs` for the source list.
 
 ## Run locally
 

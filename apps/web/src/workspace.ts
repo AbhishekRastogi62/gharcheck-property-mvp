@@ -16,7 +16,31 @@ export const statuses = {
   unavailable: "Record unavailable",
 };
 export type Note = { summary: string; status: keyof typeof statuses; sourceUrl: string; checkedAt: string };
+type EventRow = {
+  code: string;
+  label: string;
+  day: string | null;
+  count: number | null;
+  url: string;
+  date: string;
+  concern: boolean;
+};
+export type Profile = {
+  score: number;
+  covered: string[];
+  events: EventRow[];
+  flags: string[];
+  hasStatus: boolean;
+  hasDate: boolean;
+  siblings: null | {
+    total: number;
+    complete: number;
+    flagged: number;
+    examples: { name: string; id: string; complete: boolean; flag: boolean }[];
+  };
+};
 export type Listing = {
+  profile?: Profile;
   reraNumber: string;
   state: string;
   city: string;
@@ -131,6 +155,7 @@ export function report(p: Property, docs: Doc[]) {
       : "No seller comparison saved",
     ...sellerLines(p),
     "",
+    ...profileLines(p.listing?.profile),
     "RECORD COMPARISONS",
     ...sections.map((s, i) => {
       const n = p.notes[i];
@@ -173,4 +198,28 @@ function sellerLines(p: Property) {
   return result.fields.map((k) =>
     [result.matches.includes(k) ? "Matched" : "Different", p.claims![k], p.listing![k]].join(" · "),
   );
+}
+
+function profileLines(profile?: Profile) {
+  if (!profile) return [];
+  const h = profile.siblings;
+  return [
+    "AUTHORITY EVIDENCE",
+    profile.score + "/100 record coverage. This measures available data only.",
+    profile.covered.join(" · "),
+    h
+      ? h.total +
+        " other exact promoter-name matches in this state. " +
+        h.complete +
+        " listed completed. " +
+        h.flagged +
+        " with review flags."
+      : "Promoter history unknown",
+    ...profile.flags.map((f) => "Review · " + f),
+    ...profile.events.map((e) =>
+      [e.label, e.count, e.day, e.url, "Read " + e.date].filter((v) => v != null).join(" · "),
+    ),
+    "Missing entries are unknown. Complaint records do not prove misconduct. Check the latest status directly.",
+    "",
+  ];
 }

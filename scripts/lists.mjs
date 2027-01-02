@@ -1,3 +1,4 @@
+import { reports } from "./reports.mjs";
 import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
@@ -16,7 +17,7 @@ for (let year = 2025; year >= 2017; year--) {
 }
 export async function collect() {
   mkdirSync("work", { recursive: true });
-  for (const [key, url] of Object.entries(lists)) {
+  for (const [key, url] of Object.entries({ ...lists, ...reports })) {
     const file = "work/" + key + ".html";
     if (existsSync(file) && !process.argv.includes("--refresh")) continue;
     await pause(2200);
