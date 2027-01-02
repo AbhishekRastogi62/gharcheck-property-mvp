@@ -15,3 +15,10 @@
 - Before completing implementation work, run `npm test` and `npm run build` from the repository root when dependencies are installed.
 - Do not commit `.env`, `data/`, uploaded files, `node_modules/`, or build output.
 - Use `npm run dev` for local development at `http://127.0.0.1:5173` (API at port 4000).
+
+## RERA registry release
+
+- Use Node 22.13+ and npm ci. The public app uses the Vite middleware locally and the registry Netlify function in production. Keep the public index restricted to source-attributed RERA records.
+- Preserve the retrieval date, authority URL, and state in imported groups. Never publish raw authority pages, phone numbers, email lists, private notes, credentials or document content. Check each format before refreshing.
+- Keep seller comparison scores transparent. Never infer current registration, legitimacy or title from the match percentage.
+- Run npm test, npm run build and npm run test:e2e from the root. The web-only command is npm run dev:web.

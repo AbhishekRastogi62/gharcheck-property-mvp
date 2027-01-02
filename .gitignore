@@ -9,3 +9,7 @@ work/
 *.log
 .DS_Store
 .vite/
+
+apps/web/public/ocr/
+test-results/
+playwright-report/

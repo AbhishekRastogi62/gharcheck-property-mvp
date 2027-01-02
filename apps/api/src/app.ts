@@ -8,30 +8,10 @@ import type { Database } from "./db.js";
 import { createProperty, getDocument, getDocuments, getEvidenceChecks, getProperties, getPropertyById, saveDocument, updateEvidenceCheck } from "./db.js";
 import { analyzeDocumentText, extractDocumentText } from "./document-analysis.js";
 
-const nationalReraUrl = "https://rera.mohua.gov.in/";
-const reraDirectoryUrl = "https://www.mohua.gov.in/documents/acts-and-policies/rera-YDM4EzMtQWa";
-const statePortals: Record<string, string> = {
-  "Andhra Pradesh": "https://www.rera.ap.gov.in/", Assam: "https://rera.assam.gov.in/",
-  Bihar: "https://rera.bihar.gov.in/", Chhattisgarh: "https://rera.cgstate.gov.in/",
-  Delhi: "https://www.rera.delhi.gov.in/", Goa: "https://rera.goa.gov.in/reraApp/",
-  Gujarat: "https://gujrera.gujarat.gov.in/", Haryana: "https://haryanarera.gov.in/",
-  "Himachal Pradesh": "https://hprera.nic.in/", Karnataka: "https://rera.karnataka.gov.in/",
-  Kerala: "https://rera.kerala.gov.in/", Maharashtra: "https://maharera.mahaonline.gov.in/",
-  Rajasthan: "https://rera.rajasthan.gov.in/", "Tamil Nadu": "https://rera.tn.gov.in/",
-  "Uttar Pradesh": "https://up-rera.in/View_projects.aspx", "West Bengal": "https://rera.wb.gov.in/",
-};
+import { officialSources, statePortals } from "../../../shared/sources.js";
 
 const placeCache = new Map<string, { expires: number; value: unknown[] }>();
 let lastPlaceRequestAt = 0;
-
-function officialSources(state: string) {
-  return {
-    national: { name: "National RERA portal · Ministry of Housing and Urban Affairs", url: nationalReraUrl },
-    state: { name: `${state} RERA authority`, url: statePortals[state] ?? nationalReraUrl },
-    directory: { name: "Official state/UT RERA directory · MoHUA", url: reraDirectoryUrl },
-    note: "These are official entry points. Project details open on the authority website; GharCheck does not claim an online match until the buyer compares the record there.",
-  };
-}
 
 export function buildServer(db: Database, documentsDir = resolve(process.cwd(), "../../data/documents")): FastifyInstance {
   const server = Fastify({ logger: false, bodyLimit: 13 * 1024 * 1024 });
@@ -47,7 +27,7 @@ export function buildServer(db: Database, documentsDir = resolve(process.cwd(), 
   server.post<{ Body: Record<string, unknown> }>("/api/properties", async (request, reply) => {
     const fields = request.body;
     const required = ["projectName", "propertyType", "builderName", "city", "state", "address"];
-    if (required.some((key) => typeof fields[key] !== "string" || !(fields[key] as string).trim())) {
+    if (!fields || required.some((key) => typeof fields[key] !== "string" || !(fields[key] as string).trim())) {
       return reply.code(400).send({ error: "required_fields_missing", fields: required });
     }
     const trimmed = (key: string) => String(fields[key] ?? "").trim().slice(0, 240);
@@ -66,7 +46,8 @@ export function buildServer(db: Database, documentsDir = resolve(process.cwd(), 
   });
 
   server.post<{ Params: { id: string; checkId: string }; Body: { status?: string; summary?: string; sourceUrl?: string } }>("/api/properties/:id/checks/:checkId", async (request, reply) => {
-    const { status, summary, sourceUrl } = request.body;
+    const { status, summary, sourceUrl } = request.body ?? {};
+    if (sourceUrl != null && typeof sourceUrl !== 'string') return reply.code(400).send({ error: 'invalid_source_url' });
     if (!["matched", "mismatch", "needs_review", "unavailable"].includes(status ?? "")) return reply.code(400).send({ error: "invalid_check_status" });
     if (typeof summary !== "string" || summary.trim().length < 5) return reply.code(400).send({ error: "review_note_required" });
     let safeSource: string | null = null;
@@ -92,7 +73,9 @@ export function buildServer(db: Database, documentsDir = resolve(process.cwd(), 
     const key = query.toLocaleLowerCase();
     const cached = placeCache.get(key);
     if (cached && cached.expires > Date.now()) return { places: cached.value, source: "OpenStreetMap / Nominatim", cached: true };
-    const waitMs = 1000 - (Date.now() - lastPlaceRequestAt);
+    const now = Date.now();
+    lastPlaceRequestAt = Math.max(now, lastPlaceRequestAt + 1050);
+    const waitMs = lastPlaceRequestAt - now;
     if (waitMs > 0) await new Promise((resolveDelay) => setTimeout(resolveDelay, waitMs));
     lastPlaceRequestAt = Date.now();
     try {

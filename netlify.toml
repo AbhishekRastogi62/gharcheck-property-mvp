@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "apps/web/dist"
+[build.environment]
+  NODE_VERSION = "24"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://nominatim.openstreetmap.org blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+
+[functions]
+  node_bundler = "esbuild"

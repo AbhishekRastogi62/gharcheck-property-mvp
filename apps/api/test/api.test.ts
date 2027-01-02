@@ -74,7 +74,7 @@ describe("Phase 1 API and database", () => {
     const response = await server.inject({ method: "GET", url: "/api/sources?state=Maharashtra" });
     assert.equal(response.statusCode, 200);
     const body = response.json();
-    assert.equal(body.sources.state.url, "https://maharera.mahaonline.gov.in/");
+    assert.equal(body.sources.state.url, "https://maharera.maharashtra.gov.in/");
     assert.equal(body.sources.national.url, "https://rera.mohua.gov.in/");
   });
 

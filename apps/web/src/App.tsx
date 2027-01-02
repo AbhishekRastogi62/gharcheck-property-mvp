@@ -1,142 +1,550 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  ChevronRight,
+  ClipboardCheck,
+  Files,
+  House,
+  LandPlot,
+  LayoutGrid,
+  LockKeyhole,
+  Search,
+  X,
+} from "lucide-react";
+import { Registry } from "./Registry";
+import { checklistItems } from "./fields";
+import {
+  load,
+  persist,
+  key,
+  newCase,
+  type Listing,
+  removeCases,
+  blank,
+  count,
+  type Workspace,
+  type Property,
+  type Doc,
+} from "./workspace";
+import { CasePage, Compare, Editor } from "./Cases";
+import { Documents, DocumentLine } from "./Documents";
+import { reraDirectoryUrl } from "../../../shared/sources";
 
-type Property = { id: string; propertyType: string; projectName: string; builderName: string; city: string; state: string; address: string; reraNumber: string | null; surveyNumber: string | null; isDemo: boolean };
-type Check = { id: string; category: string; status: string; summary: string; sourceName: string | null; sourceUrl: string | null; checkedAt?: string | null };
-type Place = { displayName: string; latitude: string; longitude: string; type: string; osmType: string; osmId: number };
-type Finding = { kind: "term" | "attention"; label: string; explanation: string; excerpt: string };
-type SavedDocument = { id: string; originalName: string; mimeType: string; extractedText?: string; findings: Finding[]; createdAt: string; characters?: number };
-type ApiHealth = { ok: boolean; database: string; mode: string };
-type Page = "overview" | "search" | "documents" | "checklist";
-
-function Mark() { return <svg aria-hidden="true" viewBox="0 0 40 40" className="brand-mark"><rect x="1" y="1" width="38" height="38" rx="13" fill="currentColor"/><path d="M10 20.5 20 11l10 9.5v10H10z" fill="none" stroke="white" strokeWidth="2" strokeLinejoin="round"/><path d="M17 30V22h6v8" fill="none" stroke="white" strokeWidth="2" strokeLinejoin="round"/></svg>; }
-function Icon({ name }: { name: "home" | "search" | "file" | "list" | "arrow" | "shield" | "pin" | "plus" }) {
-  const paths: Record<typeof name, ReactNode> = { home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>, search: <><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 5 5"/></>, file: <><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></>, list: <><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.1M4 12h.1M4 18h.1"/></>, arrow: <><path d="M5 12h14M13 6l6 6-6 6"/></>, shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></>, pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/></>, plus: <><path d="M12 5v14M5 12h14"/></> };
-  return <svg aria-hidden="true" className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
+const navigation = [
+  ["home", "RERA search", LayoutGrid],
+  ["properties", "Shortlist", Building2],
+  ["documents", "Documents", Files],
+  ["checklist", "Checklist", ClipboardCheck],
+] as const;
+const short = [
+  "Check RERA registration",
+  "Match the promoter’s name",
+  "Confirm phase and validity",
+  "Compare land records",
+  "Review title and loans",
+  "Check plans and permissions",
+  "Read agreement terms",
+  "Look up complaints",
+];
+type Modal = "edit" | "privacy" | null;
+const route = () => location.hash.slice(1) || "home";
+function Dialog({ children, close }: { children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={close}>
+      {children}
+    </dialog>
+  );
 }
-const navItems: Array<{ id: Page; label: string; icon: "home" | "search" | "file" | "list" }> = [{ id: "overview", label: "Dashboard", icon: "home" }, { id: "search", label: "My properties", icon: "search" }, { id: "documents", label: "Documents", icon: "file" }, { id: "checklist", label: "Buyer checklist", icon: "list" }];
-const states = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
-const checklistItems = ["Confirm project registration on the correct state RERA site", "Match promoter’s legal name across RERA, agreement, and payment account", "Check project and phase number, registration validity, and revised completion date", "Match survey / plot numbers with title and approved layout records", "Ask for title chain, encumbrance search, and lender release if applicable", "Verify sanctioned plans, commencement permission, and occupancy / completion certificate", "Read carpet area, possession date, cancellation, and refund terms in the agreement", "Search the promoter and project on the authority’s complaints and orders pages"];
-const emptyForm = { projectName: "", propertyType: "Apartment", builderName: "", city: "", state: "Maharashtra", address: "", reraNumber: "", surveyNumber: "" };
 
+function init() {
+  try {
+    return load(localStorage);
+  } catch {
+    return null;
+  }
+}
 export default function App() {
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [health, setHealth] = useState<ApiHealth | null>(null);
-  const [page, setPage] = useState<Page>("overview");
-  const [query, setQuery] = useState("");
-  const [places, setPlaces] = useState<Place[]>([]);
-  const [placeSource, setPlaceSource] = useState("");
-  const [searchingPlace, setSearchingPlace] = useState(false);
-  const [selected, setSelected] = useState<Property | null>(null);
-  const [selectedChecks, setSelectedChecks] = useState<Check[]>([]);
-  const [checkDrafts, setCheckDrafts] = useState<Record<string, { status: string; summary: string; sourceUrl: string }>>({});
-  const [sourceUrl, setSourceUrl] = useState("https://rera.mohua.gov.in/");
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [docs, setDocs] = useState<SavedDocument[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [checked, setChecked] = useState<boolean[]>(() => { try { const value = JSON.parse(localStorage.getItem("gharcheck-checklist") ?? "[]") as boolean[]; return checklistItems.map((_, index) => value[index] ?? false); } catch { return checklistItems.map(() => false); } });
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const refresh = async () => {
-    const load = <T,>(key: string): T => { try { return JSON.parse(localStorage.getItem(key) ?? "[]") as T; } catch { return [] as T; } };
-    setHealth({ ok: true, database: "browser", mode: "browser-local" });
-    setProperties(load<Property[]>("gharcheck-properties")); setDocs(load<SavedDocument[]>("gharcheck-documents"));
-  };
-  useEffect(() => { void refresh(); }, []);
-
-  const filtered = useMemo(() => {
-    const value = query.trim().toLocaleLowerCase();
-    if (!value) return properties;
-    return properties.filter((item) => [item.projectName, item.builderName, item.city, item.state, item.address, item.reraNumber, item.surveyNumber].some((field) => field?.toLocaleLowerCase().includes(value)));
-  }, [properties, query]);
-  const openProperty = async (property: Property) => {
-    setSelected(property); setError("");
-    const stored = JSON.parse(localStorage.getItem(`gharcheck-checks-${property.id}`) ?? "null") as Check[] | null;
-    const checks: Check[] = stored ?? ["RERA registration and project phase", "Promoter legal name", "Land / survey / plot numbers", "Approvals and sanctioned plan", "Agreement terms and payment details"].map((category, index) => ({ id: `${property.id}-${index}`, category, status: "needs_review", summary: "Compare the seller’s information with the official record and add what you found.", sourceName: null, sourceUrl: null }));
-    setSelectedChecks(checks); setCheckDrafts(Object.fromEntries(checks.map((check) => [check.id, { status: check.status, summary: check.checkedAt ? check.summary : "", sourceUrl: check.sourceUrl ?? "" }]))); setSourceUrl("https://rera.mohua.gov.in/");
-  };
-  const runPlaceSearch = async (term: string) => {
-    setPage("search"); setQuery(term); setSearchingPlace(true); setError(""); setPlaces([]); setNotice("");
-    try { const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=in&q=${encodeURIComponent(term)}`, { headers: { Accept: "application/json" } }); if (!response.ok) throw new Error("OpenStreetMap place search is unavailable right now."); const rows = await response.json() as Array<{ display_name: string; lat: string; lon: string; type: string; osm_type: string; osm_id: number }>; const result = rows.map((row) => ({ displayName: row.display_name, latitude: row.lat, longitude: row.lon, type: row.type, osmType: row.osm_type, osmId: row.osm_id })); setPlaces(result); setPlaceSource("OpenStreetMap · © OpenStreetMap contributors"); if (!result.length) setNotice("No matching place came back. You can add the address yourself below."); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Place search is unavailable"); }
-    finally { setSearchingPlace(false); }
-  };
-  const submitPlaceSearch = (event: FormEvent) => { event.preventDefault(); void runPlaceSearch(query); };
-  const createCase = async (event: FormEvent) => {
-    event.preventDefault(); setSaving(true); setError("");
-    try { const property: Property = { ...form, id: crypto.randomUUID(), reraNumber: form.reraNumber || null, surveyNumber: form.surveyNumber || null, isDemo: false }; const next = [property, ...properties]; localStorage.setItem("gharcheck-properties", JSON.stringify(next)); setProperties(next); setSelected(property); openProperty(property); setShowForm(false); setForm(emptyForm); setPage("search"); setNotice("Property saved in this browser. Official checks are waiting for your comparison."); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save this property"); }
-    finally { setSaving(false); }
-  };
-  const saveEvidence = async (event: FormEvent, check: Check) => {
-    event.preventDefault(); const draft = checkDrafts[check.id]; if (!selected || !draft) return;
+  const [data, setData] = useState(init);
+  if (!data)
+    return (
+      <main>
+        <h1>Workspace unavailable</h1>
+        <p>
+          Browser storage is blocked or saved entries could not be read. Enable site storage or check your
+          browser data. No records were overwritten.
+        </p>
+      </main>
+    );
+  return <Desk data={data} setData={setData} />;
+}
+function Desk({ data, setData }: { data: Workspace; setData: (w: Workspace) => void }) {
+  const { properties, docs, active } = data;
+  const current = properties.find((p) => p.id === active);
+  const progress = current?.progress ?? data.general;
+  const total = count(progress);
+  const [path, navigate] = useState(route);
+  const [page, id] = path.split("/");
+  const selected = page === "review" ? properties.find((p) => p.id === id) : undefined;
+  const [modal, show] = useState<Modal>(null);
+  const [error, warn] = useState("");
+  const [filter, search] = useState("");
+  const [notice, say] = useState("");
+  const [viewDoc, view] = useState("");
+  const latest = useRef(data);
+  const revision = useRef<string | null>(null);
+  const changed = useRef(false);
+  function commit(next: Workspace, msg = "") {
     try {
-      const next = selectedChecks.map((item) => item.id === check.id ? { ...item, ...draft, checkedAt: new Date().toISOString() } : item); localStorage.setItem(`gharcheck-checks-${selected.id}`, JSON.stringify(next)); setSelectedChecks(next); setNotice("Review note saved in this browser. GharCheck does not verify the authority record.");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save your review note"); }
-  };
-  const uploadDocument = async (event: FormEvent<HTMLInputElement>) => {
-    const input = event.currentTarget; const file = input.files?.[0]; if (!file) return;
-    setUploading(true); setError(""); setNotice("");
-    try { if (!file.name.toLowerCase().endsWith(".txt")) throw new Error("For this public browser version, upload a .txt file. PDF, DOCX and image analysis need a private document service."); const text = await file.text(); const document: SavedDocument = { id: crypto.randomUUID(), originalName: file.name, mimeType: file.type || "text/plain", extractedText: text, characters: text.length, createdAt: new Date().toISOString(), findings: [] }; const next = [document, ...docs]; localStorage.setItem("gharcheck-documents", JSON.stringify(next)); setDocs(next); setNotice(`Read ${document.originalName}. Text and notes are saved in this browser.`); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not review this file"); }
-    finally { setUploading(false); input.value = ""; }
-  };
-  const saveCheck = (index: number) => setChecked((current) => { const next = current.map((value, i) => i === index ? !value : value); localStorage.setItem("gharcheck-checklist", JSON.stringify(next)); return next; });
-
-  const pageTitle = page === "overview" ? "Know what to check before you pay." : navItems.find((item) => item.id === page)?.label ?? "Dashboard";
-  return <div className="app-shell">
-    <aside className="sidebar" aria-label="Main navigation">
-      <a className="brand" href="#overview" onClick={() => { setPage("overview"); setSelected(null); }}><Mark/><span><strong>gharcheck</strong><small>Property, understood.</small></span></a>
-      <div className="nav-caption">YOUR WORKSPACE</div>
-      <nav className="nav-list">{navItems.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => { setPage(item.id); setSelected(null); setError(""); }} aria-current={page === item.id ? "page" : undefined}><Icon name={item.icon}/><span>{item.label}</span>{item.id === "documents" && docs.length > 0 && <span className="nav-count">{docs.length}</span>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="local-card"><span className={`connection-dot ${health?.ok ? "online" : ""}`}/><div><strong>{health?.ok ? "Your workspace is ready" : "Loading your workspace"}</strong><small>{health?.database === "browser" ? "Saved in this browser" : "Browser storage"}</small></div></div><p className="sidebar-note">Demo entries stay in this browser.</p></div>
-    </aside>
-
-    <main className="main-area" id="overview">
-      <header className="topbar"><div className="crumb"><span>GharCheck</span><span className="crumb-slash">/</span><strong>{selected ? selected.projectName : pageTitle}</strong></div><div className="topbar-right"><span className="privacy-chip"><span className="tiny-lock">⌑</span> Private workspace</span><div className="avatar" aria-label="Local profile">A</div></div></header>
-      <div className="content-wrap">
-        {error && <div className="error-banner" role="alert"><strong>Something needs attention.</strong><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss message">×</button></div>}
-        {notice && <div className="notice-banner" role="status"><strong>{notice}</strong><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
-
-        {selected ? <section className="detail-view">
-          <button className="back-link" onClick={() => setSelected(null)}>← Back to my properties</button>
-          <div className="detail-hero"><div><p className="eyebrow">PROPERTY REVIEW · {selected.state}</p><h1>{selected.projectName}</h1><p>{selected.builderName} · {selected.address}, {selected.city}</p><div className="detail-tags"><span>{selected.propertyType}</span><span>{selected.reraNumber ? `RERA ${selected.reraNumber}` : "RERA number not added"}</span>{selected.surveyNumber && <span>Survey {selected.surveyNumber}</span>}</div></div><div className="review-score"><span>REVIEW COVERAGE</span><strong>{selectedChecks.filter((check) => check.checkedAt).length}/{selectedChecks.length}</strong><small>Items with a saved buyer note</small></div></div>
-          <div className="detail-columns"><section className="detail-panel"><div className="section-heading"><div><p className="eyebrow">COMPARE THESE RECORDS</p><h2>Verification workspace</h2></div><Icon name="shield"/></div><p className="panel-intro">Open the relevant authority website, compare the exact project record, then record what you found. “Matches” is your note; GharCheck does not independently verify it.</p>{selectedChecks.map((check) => { const draft = checkDrafts[check.id] ?? { status: check.status, summary: "", sourceUrl: "" }; const statusLabel = check.status === "demo_only" ? "Demo" : check.status === "needs_review" ? "Review" : check.status === "matched" ? "Matches" : check.status === "mismatch" ? "Mismatch" : "Not connected"; return <article className="check-row" key={check.id}><span className={`check-status ${check.status}`}>{statusLabel}</span><div className="check-content"><h3>{check.category}</h3><p>{check.summary}</p>{!selected.isDemo && <form className="check-note-form" onSubmit={(event) => saveEvidence(event, check)}><label>What did you find?<select value={draft.status} onChange={(event) => setCheckDrafts((current) => ({ ...current, [check.id]: { ...draft, status: event.target.value } }))}><option value="needs_review">Still need to check</option><option value="matched">I compared it — matches</option><option value="mismatch">I found a difference</option><option value="unavailable">I could not find the record</option></select></label><label>Note from your review<textarea required minLength={5} maxLength={1000} value={draft.summary} onChange={(event) => setCheckDrafts((current) => ({ ...current, [check.id]: { ...draft, summary: event.target.value } }))} placeholder="What did you compare? Include the field and date you checked."/></label><label>Source URL <span>(optional)</span><input type="url" value={draft.sourceUrl} onChange={(event) => setCheckDrafts((current) => ({ ...current, [check.id]: { ...draft, sourceUrl: event.target.value } }))} placeholder="Paste the official record URL"/></label><button className="secondary-button">Save review note</button></form>}</div></article>; })}<a className="primary-link" href={sourceUrl} target="_blank" rel="noreferrer">Open official RERA source <Icon name="arrow"/></a><p className="source-caption">State records differ. This link opens the authority entry point; compare registration number, phase, promoter and dates yourself.</p></section>
-            <aside className="detail-panel next-panel"><p className="eyebrow">DOCUMENT REVIEW</p><h2>Make the paperwork easier to read.</h2><p>For this public demo, upload a TXT file. Its text stays in this browser; PDF and image analysis will be added with the private backend.</p><button className="review-button" onClick={() => { setSelected(null); setPage("documents"); }}><Icon name="file"/> Review a document</button><div className="privacy-mini"><strong>Browser storage</strong><span>Demo entries are saved in this browser profile and are not shared with other visitors.</span></div></aside></div>
-          <div className="legal-note"><strong>This is a research aid, not a title certificate.</strong><span>A registration number or document scan cannot prove ownership or guarantee a property is free from fraud, claims, or later changes. Ask a qualified local property lawyer to review the originals.</span></div>
-        </section> : page === "documents" ? <section className="feature-page">
-          <div className="page-intro"><p className="eyebrow">DOCUMENT DESK · DEMO</p><h1>Make dense property wording easier to follow.</h1><p>Upload a TXT sample to keep and read its wording in your browser. Do not upload confidential property documents to this public demo.</p></div>
-          <label className={`upload-drop ${uploading ? "busy" : ""}`}><span className="upload-icon"><Icon name="file"/></span><strong>{uploading ? "Reading your document…" : "Choose a text sample"}</strong><span>TXT only · saved in this browser</span><input type="file" accept=".txt,text/plain" onChange={uploadDocument} disabled={uploading}/></label>
-          <div className="legal-note"><strong>Demo boundary</strong><span>This browser demo stores TXT content in browser storage and does not analyze legal terminology. Do not upload sensitive documents. PDF, DOCX, image OCR, and glossary review require the private backend.</span></div>
-          <div className="section-heading"><div><p className="eyebrow">YOUR FILES</p><h2>Recent document reviews</h2></div><span className="result-count">{docs.length} saved locally</span></div>
-          {!docs.length && <div className="empty-state"><div className="empty-icon"><Icon name="file"/></div><h3>Your first upload goes here</h3><p>Try a non-confidential sample TXT file. Avoid real property documents in this public demo.</p></div>}
-          <div className="document-list">{docs.map((doc) => <article className="document-card" key={doc.id}><div className="document-head"><div><span className="property-type">{doc.mimeType.split("/").pop()?.toUpperCase()}</span><h3>{doc.originalName}</h3><p>{doc.characters ?? doc.extractedText?.length ?? 0} characters extracted · {doc.findings.length} notes</p></div><span className="doc-private">In this browser</span></div><div className="finding-grid">{doc.findings.length ? doc.findings.map((finding, index) => <article className={`finding ${finding.kind}`} key={`${doc.id}-${index}`}><span>{finding.kind === "attention" ? "Review prompt" : "Plain language"}</span><h4>{finding.label}</h4><p>{finding.explanation}</p>{finding.excerpt && <blockquote>“{finding.excerpt}”</blockquote>}</article>) : <p className="no-findings">No glossary matches. Read the extracted wording carefully; no findings does not mean the document is safe.</p>}</div>{doc.extractedText && <details className="extracted-text"><summary>Show extracted text</summary><pre>{doc.extractedText}</pre></details>}</article>)}</div>
-        </section> : page === "checklist" ? <section className="feature-page"><div className="page-intro"><p className="eyebrow">BEFORE YOU COMMIT</p><h1>A practical buyer’s checklist.</h1><p>Work through these with the seller’s documents and the relevant official sources. Your progress is saved in this browser in this browser.</p></div><div className="checklist-progress"><div><span>YOUR PROGRESS</span><strong>{checked.filter(Boolean).length} of {checklistItems.length} reviewed</strong></div><div className="progress-track"><span style={{ width: `${checked.filter(Boolean).length / checklistItems.length * 100}%` }}/></div></div><div className="buyer-checklist">{checklistItems.map((item, index) => <label className={`buyer-check ${checked[index] ? "done" : ""}`} key={item}><input type="checkbox" checked={checked[index]} onChange={() => saveCheck(index)}/><span className="custom-check" aria-hidden="true">{checked[index] ? "✓" : index + 1}</span><span><strong>{item}</strong><small>{index < 4 ? "Compare exact names and numbers across the official record and the seller’s original documents." : "Keep the official source, date checked, and any mismatch in your notes."}</small></span></label>)}</div><div className="legal-note"><strong>For plots and commercial property</strong><span>Also confirm land use, layout approval, access, permitted activity, and the competent local planning authority. Requirements vary by state and property type.</span></div></section> : page === "overview" ? <section className="dashboard-page">
-          <div className="dashboard-greeting"><div><p className="eyebrow">YOUR HOME BUYER WORKSPACE</p><h1>Welcome to GharCheck.</h1><p>Keep the details, documents, and questions for your next property in one place.</p></div><button className="greeting-action" onClick={() => { setPage("search"); setShowForm(true); }}><Icon name="plus"/> Add a property</button></div>
-          <div className="dashboard-stats"><article><span>PROJECTS SAVED</span><strong>{properties.filter((item) => !item.isDemo).length}</strong><small>Your property cases</small></article><article><span>DOCUMENTS READ</span><strong>{docs.length}</strong><small>Files kept in this browser</small></article><article><span>CHECKLIST</span><strong>{checked.filter(Boolean).length} / {checklistItems.length}</strong><small>Items you marked reviewed</small></article><article><span>REVIEW NOTES</span><strong>{properties.filter((item) => !item.isDemo).length ? "Open" : "Ready"}</strong><small>Record source comparisons</small></article></div>
-          <section className="spotlight-panel"><div className="spotlight-copy"><p className="eyebrow">A SMARTER FIRST CHECK</p><h2>Verify a property<br/>before you pay.</h2><p>Search a real place, save the project details, and open the matching state authority.</p><form className="spotlight-search" onSubmit={submitPlaceSearch}><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project, area, city, or RERA number" aria-label="Search project, area, city or RERA number"/><button type="submit" disabled={searchingPlace} aria-label="Search place"><Icon name="arrow"/></button></form><div className="popular-places"><span>POPULAR PLACES</span>{["Noida", "Gurugram", "Delhi", "Mumbai"].map((place) => <button key={place} onClick={() => void runPlaceSearch(place)}>{place}</button>)}</div><p className="query-disclosure">Place queries go to OpenStreetMap when you search. Project records open at official sources.</p></div><div className="spotlight-image" role="img" aria-label="Apartment buildings and landscaped grounds"/></section>
-          <div className="dashboard-columns"><section className="recent-panel"><div className="block-heading"><div><p className="eyebrow">YOUR SHORTLIST</p><h2>Recent property cases</h2></div><button className="quiet-action" onClick={() => setPage("search")}>View all <Icon name="arrow"/></button></div>{properties.length ? <div className="recent-list">{properties.slice(0, 4).map((property) => <button className="recent-row" key={property.id} onClick={() => void openProperty(property)}><span className="recent-thumb"/><span className="recent-details"><strong>{property.projectName}</strong><small>{property.builderName} · {property.city}, {property.state}</small></span><span className={`recent-status ${property.isDemo ? "demo" : "review"}`}>{property.isDemo ? "Sample" : "Review"}</span><Icon name="arrow"/></button>)}</div> : <div className="recent-empty"><span className="recent-thumb"><Icon name="home"/></span><div><strong>No property cases yet</strong><small>Add a project, plot, or commercial address to start your review.</small></div><button className="secondary-button" onClick={() => { setPage("search"); setShowForm(true); }}>Add details</button></div>}</section>
-            <aside className="quick-panel"><div className="block-heading"><div><p className="eyebrow">SHORTCUTS</p><h2>Quick actions</h2></div></div><button className="quick-action" onClick={() => { setPage("search"); setShowForm(true); }}><span><Icon name="plus"/></span><span><strong>Save property details</strong><small>Start a project or plot case</small></span><Icon name="arrow"/></button><button className="quick-action" onClick={() => setPage("documents")}><span><Icon name="file"/></span><span><strong>Read a document</strong><small>Explain common legal wording</small></span><Icon name="arrow"/></button><button className="quick-action" onClick={() => setPage("checklist")}><span><Icon name="list"/></span><span><strong>Open buyer checklist</strong><small>{checklistItems.length} steps to review</small></span><Icon name="arrow"/></button><a className="quick-action" href="https://rera.mohua.gov.in/" target="_blank" rel="noreferrer"><span><Icon name="shield"/></span><span><strong>Open national RERA</strong><small>Go to the MoHUA portal</small></span><Icon name="arrow"/></a></aside></div>
-          <section className="service-section"><div className="block-heading"><div><p className="eyebrow">YOUR CHECKING TOOLS</p><h2>One decision at a time.</h2></div></div><div className="service-grid"><button onClick={() => { setPage("search"); setShowForm(true); }}><span className="service-icon"><Icon name="shield"/></span><strong>Check a project</strong><small>Save registration details and compare at the RERA source</small></button><button onClick={() => setPage("documents")}><span className="service-icon"><Icon name="file"/></span><strong>Understand documents</strong><small>Read extracted text and plain-language review prompts</small></button><button onClick={() => setPage("checklist")}><span className="service-icon"><Icon name="list"/></span><strong>Plan your review</strong><small>Track the things to ask and verify before you commit</small></button><button onClick={() => setPage("search")}><span className="service-icon"><Icon name="pin"/></span><strong>Search a location</strong><small>Look up an Indian place using OpenStreetMap</small></button></div></section>
-          <section className="how-panel"><div className="how-heading"><p className="eyebrow">A SIMPLE REVIEW FLOW</p><h2>Search. Compare. Decide.</h2><p>Keep every question tied to the record or document it came from.</p></div><div className="how-steps"><article><span>01</span><strong>Search</strong><small>Find a location or save the project details.</small></article><div className="step-arrow">→</div><article><span>02</span><strong>Compare</strong><small>Check the official source and seller paperwork.</small></article><div className="step-arrow">→</div><article><span>03</span><strong>Decide</strong><small>Take unresolved questions to a local lawyer.</small></article></div></section>
-          <section className="checklist-promo"><div><p className="eyebrow">BEFORE YOU COMMIT</p><h2>A buyer’s checklist<br/>for the details that matter.</h2><p>Registration, promoter, land numbers, plans, agreement terms, and more.</p><button className="light-action" onClick={() => setPage("checklist")}>Open the checklist <Icon name="arrow"/></button></div><div className="checklist-photo" role="img" aria-label="A home overlooking apartment buildings"/></section>
-          <section className="trust-note"><div className="trust-symbol">i</div><p><strong>RERA registration is one part of due diligence.</strong><span>A registration or scan does not establish clear title, valid approvals, or that a seller is the lawful owner. Check original records and ask a qualified local lawyer.</span></p><a href="https://rera.mohua.gov.in/" target="_blank" rel="noreferrer">Open national RERA portal <span aria-hidden="true">↗</span></a></section>
-        </section> : <>
-          <section className="welcome-row"><div><p className="eyebrow">INDIA PROPERTY DUE DILIGENCE</p><h1>Find and organize a property.</h1><p className="welcome-copy">Search a place, save the project details you have, and compare them with the official record.</p></div><div className="date-note"><span className="sparkle">✳</span><span>Start with a project name,<br/>city, or RERA number.</span></div></section>
-          <section className="search-panel" aria-label="Search property and location"><div className="search-topline"><div><span className="step-badge">01</span><div><h2>What are you looking at?</h2><p>Search your saved property records and look up a place.</p></div></div><span className="sample-tag">OFFICIAL CHECKS OPEN AT SOURCE</span></div><form className="search-control" onSubmit={submitPlaceSearch}><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project, builder, area, or RERA number…" aria-label="Search project, builder, location or property number"/><button className="search-button" type="submit" disabled={searchingPlace}><span>{searchingPlace ? "Searching…" : "Search place"}</span><Icon name="arrow"/></button></form><div className="search-hint"><span className="hint-star">✦</span> Press Search to send this place query to OpenStreetMap. No autocomplete requests.</div></section>
-          {!!places.length && <section className="place-results"><div className="section-heading"><div><p className="eyebrow">REAL PLACE RESULTS</p><h2>Choose a location to use</h2></div><span className="result-count">{places.length} results</span></div>{places.map((place) => <article className="place-card" key={`${place.osmType}-${place.osmId}`}><span className="place-pin"><Icon name="pin"/></span><div><strong>{place.displayName}</strong><small>{place.latitude}, {place.longitude}</small></div><button className="secondary-button" onClick={() => { setForm((current) => ({ ...current, city: place.displayName.split(",")[0] ?? current.city, address: place.displayName })); setShowForm(true); }}>Use this place</button></article>)}<p className="osm-credit">{placeSource} · Location results do not indicate legal status.</p></section>}
-          <div className="dashboard-stats"><article><span>PROPERTY CASES</span><strong>{properties.filter((item) => !item.isDemo).length}</strong><small>Saved for your review</small></article><article><span>DOCUMENTS</span><strong>{docs.length}</strong><small>Saved in this browser</small></article><article><span>CHECKLIST</span><strong>{checked.filter(Boolean).length}/{checklistItems.length}</strong><small>Items you marked reviewed</small></article><article><span>DATA SOURCE</span><strong>Official</strong><small>Open state authority portals</small></article></div>
-          <div className="section-heading"><div><p className="eyebrow">YOUR WORKSPACE</p><h2>{query.trim() ? "Matching property cases" : "Properties you’re checking"}</h2></div><button className="text-action" onClick={() => { setShowForm((value) => !value); setPage("search"); setSelected(null); }}><Icon name="plus"/> Add property</button></div>
-          {showForm && <form className="case-form" onSubmit={createCase}><div className="form-head"><div><p className="eyebrow">NEW PROPERTY CASE</p><h2>What do you know so far?</h2></div><button className="icon-button" type="button" onClick={() => setShowForm(false)} aria-label="Close form">×</button></div><div className="form-grid"><label>Project / property name<input required value={form.projectName} onChange={(event) => setForm({ ...form, projectName: event.target.value })} placeholder="As shown in the seller’s paperwork"/></label><label>Property type<select value={form.propertyType} onChange={(event) => setForm({ ...form, propertyType: event.target.value })}><option>Apartment</option><option>Plot</option><option>Commercial</option><option>Villa / house</option><option>Other</option></select></label><label>Promoter / builder<input required value={form.builderName} onChange={(event) => setForm({ ...form, builderName: event.target.value })} placeholder="Legal name if available"/></label><label>State / UT<select required value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })}>{states.map((state) => <option key={state}>{state}</option>)}</select></label><label>City / district<input required value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder="City or district"/></label><label>Address / locality<input required value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} placeholder="Area, sector, village or locality"/></label><label>RERA registration number <span>(optional)</span><input value={form.reraNumber} onChange={(event) => setForm({ ...form, reraNumber: event.target.value })} placeholder="Copy exactly from the source"/></label><label>Survey / plot number <span>(optional)</span><input value={form.surveyNumber} onChange={(event) => setForm({ ...form, surveyNumber: event.target.value })} placeholder="From property details"/></label></div><div className="form-footer"><span>Saved in this browser. The app does not verify the details automatically.</span><button className="search-button" disabled={saving}>{saving ? "Saving…" : "Create property case"}<Icon name="arrow"/></button></div></form>}
-          {!filtered.length && <div className="empty-state"><div className="empty-icon"><Icon name="search"/></div><h3>{properties.length ? "No saved property matches" : "Your first property case starts here"}</h3><p>Save the details from the seller’s listing, then compare them with a state authority record.</p><button className="review-button" onClick={() => setShowForm(true)}>Add a property <Icon name="arrow"/></button></div>}
-          <div className="property-grid">{filtered.map((property) => <article className="property-card" key={property.id}><div className="property-art" aria-hidden="true"><div className="art-sun"/><div className="art-hill art-hill-one"/><div className="art-hill art-hill-two"/><div className="building building-back"><i/><i/><i/><i/></div><div className="building building-front"><i/><i/><i/><i/><i/><i/></div><span className="art-label">PROPERTY OVERVIEW</span></div><div className="property-body"><div className="property-topline"><span className="property-type">{property.propertyType}</span><span className={property.isDemo ? "demo-pill" : "saved-pill"}><span/>{property.isDemo ? "Fictional sample" : "Saved by you"}</span></div><h3>{property.projectName}</h3><p className="builder-line">{property.builderName}</p><div className="address-line"><Icon name="pin"/>{property.address}, {property.city}</div><div className="property-divider"/><div className="property-facts"><div><span>RERA NUMBER</span><strong>{property.reraNumber ?? "Not provided"}</strong></div><div><span>CHECK STATE</span><strong className="coverage">{property.isDemo ? "Demo only" : "Needs review"}</strong></div></div><p className="property-disclaimer">{property.isDemo ? "Fictional sample. No authority lookup was run." : "Saved details are unverified until compared with official records."}</p><button className="review-button" onClick={() => openProperty(property)}>Open verification workspace <Icon name="arrow"/></button></div></article>)}<button className="new-case-card" onClick={() => { setShowForm(true); setPage("search"); }}><span className="new-case-icon"><Icon name="plus"/></span><strong>Start another property check</strong><span>Add the project or plot details you were given.</span><span className="new-case-link">Create a case <Icon name="arrow"/></span></button></div>
-          <section className="trust-note"><div className="trust-symbol">i</div><p><strong>RERA is one part of due diligence</strong><span>A state RERA record does not establish clear title, valid approvals, or that a seller is the lawful owner. Open source records and consult a qualified local lawyer.</span></p><a href="https://rera.mohua.gov.in/" target="_blank" rel="noreferrer">Open national RERA portal <span aria-hidden="true">↗</span></a></section>
-          <footer className="page-footer"><span>GharCheck keeps your cases and documents local.</span><span>Place results © OpenStreetMap contributors · RERA data opened at official authority</span></footer>
-        </>}
+      if (changed.current || localStorage.getItem(key) !== revision.current) {
+        changed.current = true;
+        throw Error("refresh");
+      }
+      persist(localStorage, next);
+      revision.current = localStorage.getItem(key);
+      latest.current = next;
+      setData(next);
+      warn("");
+      say(msg);
+      return true;
+    } catch {
+      warn(
+        changed.current
+          ? "This workspace changed in another tab. Reload before editing."
+          : "Could not save. Check browser storage or free space by removing a document.",
+      );
+      return false;
+    }
+  }
+  useEffect(() => {
+    function move() {
+      navigate(route());
+      show(null);
+      search("");
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", move);
+    try {
+      revision.current = localStorage.getItem(key);
+      if (!revision.current) commit(data);
+    } catch {
+      warn("Enable browser storage to save changes.");
+    }
+    return () => window.removeEventListener("hashchange", move);
+  }, []);
+  useEffect(() => {
+    if (selected && selected.id !== active) commit({ ...data, active: selected.id });
+  }, [selected, active]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => say(""), 2900);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const saveProperty = (p: Property, msg = "") =>
+    commit({ ...data, properties: properties.map((item) => (item.id === p.id ? p : item)) }, msg);
+  function choose(value: string) {
+    view("");
+    commit({ ...data, active: value });
+  }
+  function openDoc(d: Doc) {
+    choose(d.propertyId);
+    view(d.id);
+    location.hash = "documents";
+  }
+  function addDoc(doc: Doc) {
+    const state = latest.current;
+    if (!state.properties.some((p) => p.id === active) && active) {
+      warn("Property removed. Choose another property and retry.");
+      return false;
+    }
+    return commit(
+      { ...state, active, docs: [{ ...doc, propertyId: active }, ...state.docs] },
+      "Document saved",
+    );
+  }
+  function remove(ids: string[]) {
+    if (
+      !window.confirm(
+        "Delete the selected properties, their notes, checklist progress and linked documents from this browser? This cannot be undone.",
+      )
+    )
+      return;
+    if (commit(removeCases(data, ids), "Properties removed")) {
+      show(null);
+      location.hash = "properties";
+    }
+  }
+  const matches = properties.filter((p) =>
+    [p.projectName, p.city, p.address, p.builderName, p.reraNumber, p.surveyNumber, p.state, p.propertyType]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
+  );
+  const home = page === "home";
+  const samples = properties.filter((p) => p.isDemo);
+  const activeTab = selected || page === "compare" ? "properties" : page;
+  function shortlist(listing: Listing) {
+    const existing = properties.find(
+      (p) => p.listing && p.state === listing.state && p.reraNumber === listing.reraNumber,
+    );
+    if (existing) {
+      location.hash = "review/" + existing.id;
+      return;
+    }
+    const p = { ...newCase({ ...listing, address: "", surveyNumber: "" }), listing };
+    if (commit({ ...data, active: p.id, properties: [p, ...properties] }, "Saved to shortlist"))
+      location.hash = "review/" + p.id;
+  }
+  const add = (
+    <a className="primary" href="#home">
+      <Search />
+      Find a project
+    </a>
+  );
+  const selector = (
+    <select
+      className="selector"
+      value={active}
+      aria-label="Selected property"
+      onChange={(e) => choose(e.target.value)}
+    >
+      <option value="">{page === "documents" ? "Unassigned documents" : "General checklist"}</option>
+      {properties.map((p) => (
+        <option value={p.id} key={p.id}>
+          {p.projectName}
+          {p.isDemo ? " (sample)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+  const checklist = (
+    <>
+      <div className="line progressLabel">
+        <strong>{total} of 8 complete</strong>
+        <span>{Math.round((total / 8) * 100)}%</span>
       </div>
-    </main>
-    <nav className="mobile-tabs" aria-label="Main navigation">{navItems.map((item) => <button key={item.id} onClick={() => { setPage(item.id); setSelected(null); }} className={page === item.id ? "selected" : ""} aria-current={page === item.id ? "page" : undefined}><Icon name={item.icon}/><span>{item.label}</span></button>)}</nav>
-  </div>;
+      <progress max={8} value={total} aria-label="Checklist progress" />
+      {checklistItems.slice(0, home ? 4 : 8).map((item, i) => (
+        <label key={item} className="task">
+          <input
+            type="checkbox"
+            checked={progress[i]}
+            onChange={() => {
+              const next = progress.map((b, j) => (i === j ? !b : b));
+              if (current) saveProperty({ ...current, progress: next });
+              else commit({ ...data, general: next });
+            }}
+          />
+          <span>
+            {short[i]}
+            {!home && <small>{item}</small>}
+          </span>
+        </label>
+      ))}
+      {home ? (
+        <a className="text bottom" href="#checklist">
+          View full checklist <ArrowRight />
+        </a>
+      ) : null}
+    </>
+  );
+  const list = (
+    <section className="panel shortlist">
+      <div className="line">
+        <h2>
+          {home ? "My properties" : "Saved properties"} <span className="number">{properties.length}</span>
+        </h2>
+        {properties.length > 1 && (
+          <a className="text" href="#compare">
+            <ArrowLeftRight />
+            Compare
+          </a>
+        )}
+      </div>
+      {!home && (
+        <label className="search">
+          <Search />
+          <input
+            aria-label="Search saved properties"
+            type="search"
+            placeholder="Search name, builder, city or RERA number"
+            value={filter}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+      )}
+      {(home ? properties.slice(0, 3) : matches).map((p) => {
+        const Icon =
+          p.propertyType === "Apartment" ? Building2 : p.propertyType === "Plot" ? LandPlot : House;
+        return (
+          <a key={p.id} className="property" href={"#review/" + p.id}>
+            <span className={"tile " + (Icon === House ? "clay" : "")}>
+              <Icon />
+            </span>
+            <span className="grow">
+              <strong>
+                {p.projectName} {!p.listing && <em>Personal entry</em>}
+              </strong>
+              <small>{[p.city, p.state, p.reraNumber].filter(Boolean).join(" · ")}</small>
+            </span>
+            <span className="meter">
+              <small>{count(p.progress)}/8 checks</small>
+              <progress max={8} value={count(p.progress)} aria-label={p.projectName + " checks"} />
+            </span>
+            <ChevronRight />
+          </a>
+        );
+      })}
+      {!matches.length && (
+        <div className="empty">
+          <h3>{properties.length ? "No matches" : "Start your shortlist"}</h3>
+          <p>
+            {properties.length
+              ? "Try another location or property name."
+              : "Search for a RERA project and choose Save & review to track it here."}
+          </p>
+          {!properties.length && add}
+        </div>
+      )}
+      {home && properties.length > 0 && (
+        <a href="#properties" className="text bottom">
+          View all properties <ArrowRight />
+        </a>
+      )}
+      {!home && samples.length > 0 && (
+        <button className="text bottom" onClick={() => remove(samples.map((p) => p.id))}>
+          Remove sample properties
+        </button>
+      )}
+    </section>
+  );
+  const alert = error && (
+    <div role="alert" className="alert">
+      {error}
+      <button className="icon" aria-label="Dismiss" onClick={() => warn("")}>
+        <X />
+      </button>
+    </div>
+  );
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <a className="brand" href="#home">
+            <img src="/mark.svg" alt="" />
+            GharCheck
+          </a>
+          <nav>
+            {navigation.map(([link, name, Icon]) => (
+              <a key={link} href={"#" + link} aria-current={activeTab === link ? "page" : undefined}>
+                <Icon />
+                {name}
+              </a>
+            ))}
+          </nav>
+          <button className="privacy" onClick={() => show("privacy")}>
+            <LockKeyhole />
+            Local data
+          </button>
+        </div>
+      </header>
+      <main className="wrap">
+        {!modal && alert}
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
+        )}
+        {home ? (
+          <>
+            <div className="columns dashboard">
+              <div className="stack">
+                <Registry save={shortlist} saved={properties} />
+                {properties.length > 0 && list}
+                {docs.length > 0 && (
+                  <section className="panel recent">
+                    <div className="line">
+                      <h2>Recent documents</h2>
+                      <a href="#documents" className="text">
+                        View all <ArrowRight />
+                      </a>
+                    </div>
+                    {docs.length ? (
+                      docs.slice(0, 3).map((d) => <DocumentLine key={d.id} d={d} open={() => openDoc(d)} />)
+                    ) : (
+                      <p>
+                        No documents yet. <a href="#documents">Read your first document</a>
+                      </p>
+                    )}
+                  </section>
+                )}
+              </div>
+              <aside className="panel check">
+                <div className="line">
+                  <h2>Buyer checklist</h2>
+                  <ClipboardCheck />
+                </div>
+                {selector}
+                {checklist}
+              </aside>
+            </div>
+          </>
+        ) : page === "properties" ? (
+          <>
+            <div className="pagehead">
+              <div>
+                <h1>My shortlist</h1>
+                <p>Open a saved project to compare seller details or download your review.</p>
+              </div>
+              {add}
+            </div>
+            {list}
+          </>
+        ) : selected ? (
+          <CasePage
+            key={selected.id}
+            p={selected}
+            docs={docs}
+            edit={() => show("edit")}
+            update={(p) => saveProperty(p, "Review saved")}
+            remove={() => remove([selected.id])}
+          />
+        ) : page === "compare" && properties.length >= 2 ? (
+          <Compare items={properties} />
+        ) : page === "documents" ? (
+          <>
+            <div className="pagehead">
+              <div>
+                <h1>Documents</h1>
+                <p>Choose where to save your document before you add it.</p>
+              </div>
+              {selector}
+            </div>
+            <Documents
+              initial={viewDoc}
+              items={properties}
+              files={docs.filter((d) => d.propertyId === active)}
+              add={addDoc}
+              update={(d) => {
+                if (
+                  commit(
+                    { ...data, docs: docs.map((row) => (row.id === d.id ? d : row)), active: d.propertyId },
+                    "Document moved",
+                  )
+                )
+                  view(d.id);
+              }}
+              remove={(d) => {
+                if (window.confirm("Delete this document and its extracted text?"))
+                  commit({ ...data, docs: docs.filter((row) => row.id !== d.id) }, "File deleted");
+              }}
+            />
+          </>
+        ) : page === "checklist" ? (
+          <>
+            <div className="pagehead">
+              <div>
+                <h1>Buyer checklist</h1>
+                <p>Each property has a separate checklist. Use General for independent research.</p>
+              </div>
+              {selector}
+            </div>
+            <section className="panel fullcheck">
+              {checklist}
+              {current && (
+                <a className="text bottom" href={"#review/" + current.id}>
+                  Open property review <ArrowRight />
+                </a>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            <h1>Review unavailable</h1>
+            <a className="text" href="#home">
+              Back to overview
+            </a>
+          </>
+        )}
+      </main>
+      <footer className="wrap">
+        <span>GharCheck organises your research. It does not verify ownership or give legal advice.</span>
+        <a className="text" target="_blank" rel="noreferrer" href={reraDirectoryUrl}>
+          RERA directory <ArrowUpRight />
+        </a>
+      </footer>
+      {modal && (
+        <Dialog close={() => show(null)}>
+          {alert}
+          {modal === "privacy" ? (
+            <>
+              <div className="line">
+                <h2 id="dialog-title">Local data</h2>
+                <button className="icon" onClick={() => show(null)} aria-label="Close">
+                  <X />
+                </button>
+              </div>
+              <p>
+                Property details, notes, checklist progress and extracted text stay in this browser profile.
+                Other people using this profile can read them. There is no login, encryption by GharCheck or
+                cloud backup.
+              </p>
+              <p>
+                Use fictional or redacted records. Clearing site data erases your workspace. Download a
+                report from a property to keep your findings.
+              </p>
+              <p>
+                Project queries go to the GharCheck backend. Live Maharashtra searches send your query to
+                MahaRERA. Optional locality searches in legacy records go to OpenStreetMap. Authority links
+                open external sites.
+              </p>
+              {samples.length > 0 && (
+                <button className="secondary" onClick={() => remove(samples.map((p) => p.id))}>
+                  Remove sample properties
+                </button>
+              )}
+              <button
+                className="text danger"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Erase all properties, documents, notes and checklists permanently from this browser?",
+                    ) &&
+                    commit(
+                      { properties: [], docs: [], active: "", general: blank() },
+                      "Local records erased",
+                    )
+                  ) {
+                    show(null);
+                    location.hash = "home";
+                  }
+                }}
+              >
+                Erase all local records
+              </button>
+            </>
+          ) : (
+            <Editor
+              property={modal === "edit" ? selected : undefined}
+              close={() => show(null)}
+              save={(p) => {
+                if (saveProperty(p, "Changes saved")) {
+                  show(null);
+                  location.hash = "review/" + p.id;
+                }
+              }}
+            />
+          )}
+        </Dialog>
+      )}
+    </>
+  );
 }

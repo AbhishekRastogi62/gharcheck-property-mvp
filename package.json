@@ -3,15 +3,27 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/api", "apps/web"],
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "npm --workspace @ghar-check/api run dev",
     "dev:web": "npm --workspace @ghar-check/web run dev",
     "build": "npm --workspace @ghar-check/api run typecheck && npm --workspace @ghar-check/web run build",
-    "test": "npm --workspace @ghar-check/api run test",
-    "db:seed": "npm --workspace @ghar-check/api run db:seed"
+    "test": "npm --workspace @ghar-check/api run test && node --test registry/test.mjs",
+    "db:seed": "npm --workspace @ghar-check/api run db:seed",
+    "test:e2e": "playwright test",
+    "registry:refresh": "node scripts/refresh.mjs && node scripts/up.mjs --refresh && node scripts/index.mjs"
   },
-  "engines": { "node": ">=20.19.0" },
-  "devDependencies": { "concurrently": "^9.2.1" }
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "concurrently": "^9.2.1",
+    "jszip": "^3.10.2",
+    "prettier": "^3.10.3"
+  }
 }
